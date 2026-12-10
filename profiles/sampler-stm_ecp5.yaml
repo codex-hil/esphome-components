@@ -1,0 +1,129 @@
+# Logical example only: pad map NOT reviewed, no authorization to program.
+schema_version: 1
+target: stm_ecp5
+sys_clk_hz: 100000000
+fifo_depth: 64
+reviewed: false
+slots:
+- slot: 1
+  route:
+    clk: 0
+    mosi: null
+    miso: 1
+    selects: []
+    mode: none
+    pulse: 3
+  output_capable: 189
+  input_capable: 66
+- slot: 2
+  route:
+    clk: 0
+    mosi: 1
+    miso: 2
+    selects:
+    - 3
+    - 4
+    - 5
+    - 6
+    mode: direct
+    trigger: 15
+    ready: 14
+    interlock: 13
+  output_capable: 57339
+  input_capable: 8196
+- slot: 3
+  route:
+    clk: 0
+    mosi: 1
+    miso: 2
+    selects:
+    - 3
+    - 4
+    - 5
+    - 6
+    mode: direct
+    trigger: 15
+    ready: 14
+    interlock: 13
+  output_capable: 57339
+  input_capable: 8196
+- slot: 4
+  route:
+    clk: 0
+    mosi: 1
+    miso: 2
+    selects:
+    - 3
+    - 4
+    - 5
+    - 6
+    mode: direct
+    trigger: 15
+    ready: 14
+    interlock: 13
+  output_capable: 57339
+  input_capable: 8196
+- slot: 5
+  route:
+    clk: 0
+    mosi: 1
+    miso: 2
+    selects:
+    - 3
+    - 4
+    - 5
+    - 6
+    mode: direct
+    trigger: 15
+    ready: 14
+    interlock: 13
+  output_capable: 57339
+  input_capable: 8196
+- slot: 6
+  route:
+    clk: 0
+    mosi: 1
+    miso: 2
+    selects:
+    - 3
+    - 4
+    - 5
+    - 6
+    mode: direct
+    trigger: 15
+    ready: 14
+    interlock: 13
+  output_capable: 57339
+  input_capable: 8196
+- slot: 7
+  route:
+    clk: 0
+    mosi: 1
+    miso: 2
+    selects:
+    - 3
+    - 4
+    - 5
+    - 6
+    mode: direct
+    trigger: 15
+    ready: 14
+    interlock: 13
+  output_capable: 57339
+  input_capable: 8196
+- slot: 8
+  route:
+    clk: 0
+    mosi: 1
+    miso: 2
+    selects:
+    - 3
+    - 4
+    - 5
+    - 6
+    mode: direct
+    trigger: 15
+    ready: 14
+    interlock: 13
+  output_capable: 57339
+  input_capable: 8196

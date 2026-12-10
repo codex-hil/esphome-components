@@ -1,6 +1,7 @@
 # Licenses and provenance
 
-The Sinara C++ runtime in `components/` and C++ tests use **GPL-3.0-only**.
+The Sinara ESPHome C++ runtime uses the GPL-3.0 terms in its SPDX headers.
+The portable SCF5 client/native bus adapters and their new tests use **MIT**.
 Python schemas, scripts, gateware, Rust gateway, YAML examples and documentation
 use **MIT**. Source headers identify these licenses; full texts are in
 [licenses/](licenses/). These terms apply to the new Sinara implementation,
