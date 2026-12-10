@@ -1,0 +1,93 @@
+# Logical example only; profile is unreviewed and intentionally rejected.
+esphome:
+  name: sampler-hardware-kasli
+host: {}
+logger: {}
+external_components:
+- source:
+    type: local
+    path: ../components
+  components:
+  - sinara_fpga
+  - sinara_sampler
+sinara_fpga:
+  id: fabric
+  controller: kasli
+  profile: ../profiles/sampler-kasli.yaml
+  lock_path: /tmp/sampler-example-replace-with-canonical-board.lock
+  initialize: true
+  host_address: 127.0.0.1
+  base_address: 0
+sinara_sampler:
+  id: sampler0
+  fpga_id: fabric
+  slot: 1
+  adc_clock: 10MHz
+  gains:
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  update_interval: 100ms
+  pinmux:
+    adc_clk:
+      slot: 1
+      line: 0
+    adc_miso:
+      slot: 1
+      line: 1
+    sdr:
+      slot: 1
+      line: 2
+    cnv:
+      slot: 1
+      line: 3
+    pgia_clk:
+      slot: 1
+      line: 4
+    pgia_mosi:
+      slot: 1
+      line: 5
+    pgia_miso:
+      slot: 1
+      line: 6
+    pgia_latch:
+      slot: 1
+      line: 7
+sensor:
+- platform: sinara_sampler
+  sampler_id: sampler0
+  channel: 0
+  name: Sampler CH0
+- platform: sinara_sampler
+  sampler_id: sampler0
+  channel: 1
+  name: Sampler CH1
+- platform: sinara_sampler
+  sampler_id: sampler0
+  channel: 2
+  name: Sampler CH2
+- platform: sinara_sampler
+  sampler_id: sampler0
+  channel: 3
+  name: Sampler CH3
+- platform: sinara_sampler
+  sampler_id: sampler0
+  channel: 4
+  name: Sampler CH4
+- platform: sinara_sampler
+  sampler_id: sampler0
+  channel: 5
+  name: Sampler CH5
+- platform: sinara_sampler
+  sampler_id: sampler0
+  channel: 6
+  name: Sampler CH6
+- platform: sinara_sampler
+  sampler_id: sampler0
+  channel: 7
+  name: Sampler CH7

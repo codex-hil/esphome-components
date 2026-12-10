@@ -1,109 +1,114 @@
-# Sinara Sampler over STM/Kasli GPIO endpoints
+# Sampler: hardware ADC SPI and FPGA CNV
 
-The Sampler component uses slow SPI mode 0 implemented through GPIO registers.
-It requires neither RTIO nor a dedicated ADC FPGA engine. GPIO writes over a
-serial/TCP link are substantially slower than local SPI; the polling interval
-is a request, not a guaranteed sample rate. MHz acquisition is outside this
-implementation's scope.
+The main ADC bus must use the FPGA hardware SPI engine. The Sampler hub now
+requires `sinara_fpga` (SCF5/ABI5); the former GPIO/bitbang ADC endpoint is
+rejected. PGIA gain programming remains GPIO bitbang because its16-bit word
+is written only during initialization.
 
-## YAML and pin mapping
+## Local acquisition sequence
 
-Use one exclusive `sinara_gpio_endpoint` and one `sinara_sampler` hub. The
-endpoint selects `controller: stm_sys_board` or `kasli`, explicit GPIO register
-addresses, electrical input/output capabilities and `mode: simulation` or
-`hardware`. Public `slot` numbers are 1..8. STM word addresses are
-`20*(slot-1)+{0,1,2}` for output/input/OE. Kasli addresses are 32-bit-aligned
-byte addresses from the actual build's CSR map; its ABI address is separate.
+The client checks slot ownership, fault state and empty TX/RX queues, then
+disables the idle engine and stages these three commands:
 
-The hub provides `hardware_revision: v2.1|v2.2`, eight `gains` in channel order,
-`update_interval` and eight mandatory pin references. The primary EEM routes are:
+1. `PULSE`: active-high CNV for at least30ns.
+2. `DELAY`: at least450ns after CNV falls.
+3. `READ`:16 bytes /128 SPI clocks, mode0, MSB first, with no physical CS.
 
-| Function | Logical EEM line | Controller direction |
+Only after staging all three commands does it enable the engine. CNV, the
+conversion interval and the entire ADC shift run locally in FPGA, without
+host/CPU round trips between them. The FPGA master clocks the ADC, not GPIO
+writes. Results are published only after the complete tagged frame succeeds.
+A partial/mistagged frame or queue/transport error stops the hub and publishes
+NaN, with no automatic replay. Initialization stages an idle-low SCK GPIO
+shadow and input-only MISO before enabling the hardware pinmux.
+
+Timing rounds up to FPGA sys-clock cycles:
+
+| FPGA clock | CNV high | Conversion wait |
+|---|---:|---:|
+|62.5MHz|2 cycles /32ns|29 cycles /464ns|
+|100MHz|3 cycles /30ns|45 cycles /450ns|
+|125MHz|4 cycles /32ns|57 cycles /456ns|
+
+`adc_clock` requests an SCK rate (default10MHz). The hardware divider rounds
+the actual frequency down and must be within its4..257-cycle range. Fast local
+ADC readout does not imply continuous MHz sample delivery over UART/TCP; host
+transport, polling and application throughput remain separate limits.
+
+## YAML and pinmux
+
+See [Kasli](../examples/sinara-sampler-hardware-kasli.yaml) and
+[STM](../examples/sinara-sampler-hardware-stm_ecp5.yaml). Clone the repository
+or copy both the YAML and its referenced profile. Examples intentionally use
+unreviewed logical profiles and are rejected until physical integration has
+been reviewed. They never authorize hardware programming.
+
+The root is `sinara_fpga`; the hub selects its `fpga_id`, `slot`, `adc_clock`,
+`hardware_revision`, eight `gains`, and a `pinmux` of `{slot, line}` references.
+The build profile must route the hardware ADC clock/MISO, no MOSI or CS,
+and an active-high `pulse` output on CNV. This is a build-time FPGA pinmux,
+not an assumed dynamic crossbar. The loaded build ID must match the profile.
+
+| Function | Primary EEM line | Backend |
 |---|---:|---|
-| ADC clock | 0 | Output |
-| ADC data | 1 | Input |
-| SDR, held high | 2 | Output |
-| CNV | 3 | Output |
-| PGIA clock | 4 | Output |
-| PGIA data | 5 | Output |
-| PGIA readback | 6 | Input |
-| PGIA latch | 7 | Output |
+|ADC SCK|0|Hardware SPI output|
+|ADC data|1|Hardware SPI input|
+|SDR|2|GPIO high|
+|CNV|3|FPGA pulse output|
+|PGIA SCK|4|GPIO bitbang|
+|PGIA data|5|GPIO bitbang|
+|PGIA readback|6|Input, not currently read|
+|PGIA latch|7|GPIO rising latch|
 
-For example, `cnv: {slot: 1, line: 3}`. Every pin must belong to the endpoint's
-slot; cross-slot routing, duplicate functions and incompatible electrical
-capabilities are rejected. Each channel sensor uses `platform: sinara_sampler`,
-`sampler_id` and a channel index 0..7.
+The profile's ADC route is `clk: 0`, `miso: 1`, `mosi: null`, `mode: none`,
+`selects: []`, `pulse: 3`. The slot must have a FIFO of at least16 RX bytes.
+The Sampler owns these pins and the hardware slot exclusively. Conflicting
+SPI/GPIO consumers, wrong pulse polarity, missing CNV and incompatible pad
+capabilities are rejected. Public slots are1..8; line indices are0..15,
+not FPGA package pin numbers. Physical LVDS and translator directions still
+require platform-specific review; OE does not make a fixed output into input.
 
-`pinmux` assigns the driver's functions to logical GPIO bits and configures OE.
-It does not program a dynamic FPGA crossbar or change I/O standards. The
-loaded FPGA design must already expose these pins as GPIO. The driver will
-not switch an unrelated SPI master's offline register in incompatible gateware.
+PGIA uses gains1/10/100/1000, two bits per channel, and a conservative10ms
+settle after latching. It does not read back the physical gain register.
+ADC wire order is7..0; sensors publish signed16 values in order0..7:
+`raw * span / 65536 / gain`, span20.0V for v2.1 or20.48V for v2.2.
+No per-channel calibration is included.
 
-## Protocol and physical integration
+## Endpoint and native integration
 
-Hardware mode uses existing `sinara-gpio-v1`/SCG1 register identity (`0x53434731`),
-not an invented wire protocol. STM needs `serial_path` at 115200 baud. Kasli
-needs numeric IPv4 `host_address`, `tcp_port` (default1234) and `abi_address`.
-Both require `lock_path` shared with other tools for the board and
-`electrical_profile_reviewed: true` with actual pad/adapter capabilities.
-Examples' addresses and capabilities are synthetic, not hardware profiles.
+The shared hardware fabric and platform integration are maintained in
+[Unified Sinara Slow Control](https://github.com/codex-hil/unified-sinara-slow-control/tree/c9607021603a256a1e842d40ef83723b51a65d81).
+The required endpoint is SCF5/ABI5, not SCG1, legacy ABI4, or unmodified
+ELHEP upstream gateware. Its existing queued SPI, no-CS routing and PULSE
+commands are reused; no dedicated ADC bit engine is added by this change.
+The old GPIO-only Kasli generator in this repository is historical and does
+not implement the current hardware ADC endpoint.
 
-The STM service core is in [firmware/sinara-stm-gateway](../firmware/sinara-stm-gateway).
-It needs RTIC/HAL, bounded FPGA accesses, framing/UART ownership and build-specific
-ABI attestation; it is not deployable firmware. Its `stdio_simulator` is a
-host-only memory fixture. Unmodified ELHEP upstream STM gateware and the other
-project's integrated ABI4 do not automatically implement SCG1. STM LVDS output
-directions may be physically fixed; software OE alone cannot make them inputs.
-A reviewed build/adapter is required for the Sampler directions.
+The ESPHome root currently runs on a Linux host: Kasli uses LiteX TCP and STM
+requires a deployed SCF5 UART version2 service. The included historical Rust
+SCG1/version1 gateway does **not** implement that service. It must not be used
+as a substitute. Its previous software results remain historical only.
 
-Kasli target generation is in [gateware/kasli_uart_gpio.py](../gateware/kasli_uart_gpio.py).
-`--pin-profile sampler_eem0` exposes eight pairs with six OBUFDS and two IBUFDS,
-sharing GPIO CSRs. The default legacy profile still exposes six Urukul signals.
-[The generator](../scripts/generate-sinara-sampler-kasli.py) uses synthetic EEM0
-mapping for HDL elaboration only; it does not run synthesis/P&R or load a board.
-For a physical build, the CLI requires a reviewed JSON pad map containing
-`reviewed: true` and `pins` mapping each function to `[positive, negative]`
-connector names. This does not replace electrical or timing validation.
+The portable C++ client also works with the native providers in
+[firmware/hal](../firmware/hal): STM32H7 HAL QSPI and uncached/fenced Kasli MMIO.
+BSP GPIO/RCC, framing/service integration, runtime startup and native ESPHome
+platform support remain separate unfinished work. QSPI bridge SCK is bounded
+by FPGA sys/16 and is distinct from the main ADC SPI clock.
 
-## Acquisition and error behavior
+## Validation and migration
 
-The driver writes a16-bit PGIA register, two bits per channel, MSB first, then
-latches it on a rising edge and waits10ms. This delay is a conservative policy,
-not a measured settling specification. PGIA readback is not implemented; gain
-state becomes known after successful writes, not after physical verification.
+Targeted C++ and real MiSoC/Migen SPI/pinmux simulations passed, including128
+continuous clock edges, exact16-byte ADC frames and timing at62.5/100/125MHz.
+The client tests disabled staging, completion-counter wrap, failed writes,
+partial-frame rejection and no replay. Station2's pinned Nix ESPHome2026.9.0
+validated17 cases and syntax-checked the generated actual component C++ for
+STM and Kasli. Full upstream offline regression passed77 tests on Dell after
+correcting the job-local Python path; its first failed attempt is retained.
+These are software/RTL results, not physical measurements or native firmware
+qualification. No board was reset, programmed or measured.
 
-CNV is held high for at least1us, followed by at least1us wait. The reference
-ARTIQ sequence uses30ns/450ns. Full acquisition clocks128 bits in channel order
-7..0 and returns signed16 samples in channel order0..7. Conversion is
-`raw * span / 65536 / gain`, where span is20.0V (v2.1) or20.48V (v2.2).
-No individual channel offset/gain calibration is applied.
-
-The endpoint is locked throughout the frame and uses a bounded transaction
-deadline. Writes with uncertain outcomes are never replayed automatically.
-LiteX writes have no reply, so the Kasli adapter checks ordered GPIO readback
-before advancing. A failed complete acquisition leaves the C++ output vector
-unchanged; ESPHome publishes NaN and stops the hub until restart. A busy
-endpoint skips that polling attempt. Unrelated GPIO bits are preserved.
-
-The shared endpoint currently includes a Zotino helper model as an internal
-dependency. This publication exposes the Sampler component and tests it; it
-makes no Zotino component or physical validation claim.
-
-## Software validation and provenance
-
-`bash scripts/test-sinara.sh` checks C++ signed extrema, channel/bit order,
-asymmetric gain words, references, pin remapping, both address layouts,
-busy handling and every injected I/O failure point in init/acquisition.
-It tests the actual ESPHome runtime in both simulation profiles, the STM
-protocol over a PTY, and a real LiteX RemoteServer with a synthetic ADC model.
-Negative YAML cases cover pin overlap/range/slot, direction capabilities,
-gains, duplicate sensors and shared endpoints. All network tests use localhost.
-
-`python scripts/generate-sinara-sampler-kasli.py` elaborates HDL using pinned
-Migen/LiteX dependencies. None of these checks establishes hardware operation,
-FPGA timing closure, ADC accuracy or a native STM32/Kasli ESPHome runtime.
-
-Protocol references: [ARTIQ Sampler](https://github.com/m-labs/artiq/blob/7d7b85f377e0c172ae3496f0c03cfb6cb85ba022/artiq/coredevice/sampler.py),
-[ARTIQ EEM mapping](https://github.com/m-labs/artiq/blob/7d7b85f377e0c172ae3496f0c03cfb6cb85ba022/artiq/gateware/eem.py),
-[ELHEP STM endpoint](https://github.com/elhep/stm_system_board_gateware/tree/46f14f81d6a29c664f72d8c7373f4d346b43970d).
-Original local file hashes are in [provenance](../reports/sinara-sampler-provenance.json).
+Migration from the former driver: replace `endpoint_id` with `fpga_id`, add a
+SCF5 root and a reviewed compatible FPGA build/profile, and map CNV to `pulse`.
+The old bitbang simulation examples and runtime harness are superseded.
+Historical reports refer to their original commits; current validation is in
+[reports/sampler-hardware-20261210.json](../reports/sampler-hardware-20261210.json).

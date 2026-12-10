@@ -1,0 +1,113 @@
+{
+  "hardware_tested": false,
+  "station2_pinned_nix": {
+    "hardware_tested": false,
+    "native_cpp_syntax": true,
+    "results": [
+      {
+        "target": "kasli",
+        "case": "valid",
+        "result": "PASS"
+      },
+      {
+        "target": "kasli",
+        "case": "no_pulse",
+        "result": "PASS"
+      },
+      {
+        "target": "kasli",
+        "case": "wrong_polarity",
+        "result": "PASS"
+      },
+      {
+        "target": "kasli",
+        "case": "cs_bus",
+        "result": "PASS"
+      },
+      {
+        "target": "kasli",
+        "case": "clock_route",
+        "result": "PASS"
+      },
+      {
+        "target": "kasli",
+        "case": "gpio_conflict",
+        "result": "PASS"
+      },
+      {
+        "target": "kasli",
+        "case": "shallow",
+        "result": "PASS"
+      },
+      {
+        "target": "kasli",
+        "case": "shared_spi",
+        "result": "PASS"
+      },
+      {
+        "target": "stm_ecp5",
+        "case": "valid",
+        "result": "PASS"
+      },
+      {
+        "target": "stm_ecp5",
+        "case": "no_pulse",
+        "result": "PASS"
+      },
+      {
+        "target": "stm_ecp5",
+        "case": "wrong_polarity",
+        "result": "PASS"
+      },
+      {
+        "target": "stm_ecp5",
+        "case": "cs_bus",
+        "result": "PASS"
+      },
+      {
+        "target": "stm_ecp5",
+        "case": "clock_route",
+        "result": "PASS"
+      },
+      {
+        "target": "stm_ecp5",
+        "case": "gpio_conflict",
+        "result": "PASS"
+      },
+      {
+        "target": "stm_ecp5",
+        "case": "shallow",
+        "result": "PASS"
+      },
+      {
+        "target": "stm_ecp5",
+        "case": "shared_spi",
+        "result": "PASS"
+      },
+      {
+        "case": "hardware_bitbang_rejected",
+        "result": "PASS"
+      }
+    ]
+  },
+  "upstream_regression": {
+    "tests": 77,
+    "result": "PASS",
+    "seconds": 96.695,
+    "failed_initial_attempt_retained": true
+  },
+  "rtl_waveforms": {
+    "result": "PASS",
+    "sys_clk_hz": [
+      62500000,
+      100000000,
+      125000000
+    ],
+    "sck_edges": 128,
+    "adc_bytes": 16,
+    "clock_gaps": "none between bytes"
+  },
+  "cpp_capture_client": "PASS",
+  "native_runtime": "NOT_IMPLEMENTED",
+  "physical_sampler": "NOT_RUN"
+}
